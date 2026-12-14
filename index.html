@@ -30,6 +30,12 @@ main{width:100%;max-width:1180px;margin:10px auto 70px;padding:0 20px}
 footer{text-align:center;padding:30px 20px 40px;font-size:.85rem;color:#666}.social-links{display:flex;justify-content:center;gap:18px;margin-bottom:14px}.social-links a{color:#444;text-decoration:none;font-weight:600}
 @media(max-width:900px){.nav-bar{transform:none;flex-wrap:wrap}.designer-layout{grid-template-columns:1fr 1fr}.designer-main{grid-column:1/-1;grid-row:1}.designer-side{min-height:180px}}
 @media(max-width:560px){.designer-layout{grid-template-columns:1fr}.designer-main{grid-column:auto}.designer-side{min-height:160px}}
+
+.choose-color-prompt{display:none;align-items:center;justify-content:space-between;gap:4px;margin:10px 0 7px;color:var(--teal);font-size:12px;line-height:1.1;font-weight:900;white-space:nowrap}
+.choose-color-prompt.visible{display:flex}
+.choose-color-prompt strong{font-weight:900}
+.choose-color-prompt svg{display:block;width:38px;height:26px;flex:0 0 38px;overflow:visible}
+.choose-color-prompt path{fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
 </style>
 </head>
 <body>
@@ -64,6 +70,10 @@ footer{text-align:center;padding:30px 20px 40px;font-size:.85rem;color:#666}.soc
       <button class="polygon-choice" data-shape="strong"><svg viewBox="0 0 52 28"><polygon data-right="7,24 39,24 45,4 13,4" data-left="13,24 45,24 39,4 7,4" points="7,24 39,24 45,4 13,4"/></svg><span>3</span></button>
       <button class="polygon-choice" data-shape="wide"><svg viewBox="0 0 52 28"><polygon data-right="5,24 42,24 47,4 10,4" data-left="10,24 47,24 42,4 5,4" points="5,24 42,24 47,4 10,4"/></svg><span>4</span></button>
     </div>
+  </div>
+  <div class="choose-color-prompt" id="chooseColorPrompt" aria-live="polite">
+    <strong>Choose color!</strong>
+    <svg viewBox="0 0 48 28" aria-hidden="true"><path d="M2 8 H29 V2 L46 14 L29 26 V20 H2 Z"/></svg>
   </div>
   <button class="shape-delete" id="deleteShape"><span class="delete-x">×</span> Delete Shape</button>
   <button class="polygon-reset" id="resetPolygons">Reset Surface</button>
@@ -327,6 +337,8 @@ const polygonPicker=document.getElementById('polygonPicker');
 const polygonMenu=document.getElementById('polygonMenu');
 const polygonPickerToggle=document.getElementById('polygonPickerToggle');
 const deleteShapeButton=document.getElementById('deleteShape');
+const chooseColorPrompt=document.getElementById('chooseColorPrompt');
+let promptColorForShape=false,surfaceToolAnchor=null;
 
 function baseSurface(obj){return obj?.userData.baseSurface||obj||null}
 function designColor(obj){return obj?.userData.designColor||0xffffff}
@@ -351,13 +363,17 @@ function applyDesign(obj,button){
 }
 function setToolPosition(clientX,clientY){
  const rect=host.getBoundingClientRect();
+ surfaceToolAnchor={clientX,clientY};
+ const toolWidth=surfaceTool.offsetWidth||154,toolHeight=surfaceTool.offsetHeight||205;
  let x=clientX-rect.left+16,y=clientY-rect.top+16;
- x=Math.max(8,Math.min(x,rect.width-162)); y=Math.max(8,Math.min(y,rect.height-205));
+ x=Math.max(8,Math.min(x,rect.width-toolWidth-8));
+ y=Math.max(8,Math.min(y,rect.height-toolHeight-8));
  surfaceTool.style.left=x+'px';surfaceTool.style.top=y+'px';
 }
 function openSurfaceTool(surface,target,clientX,clientY){
  selectedSurface=surface;
  selectedTarget=target;
+ promptColorForShape=!!target?.userData?.shapeRecord;
  surfaceTool.classList.add('open');
  setToolPosition(clientX,clientY);
  polygonMenu.classList.remove('open');
@@ -366,11 +382,12 @@ function openSurfaceTool(surface,target,clientX,clientY){
 function updatePolygonStatus(){
  const base=selectedSurface,status=document.getElementById('polygonStatus');
  const records=base?(polygonRecords.get(base)||[]):[];
- if(!base){status.textContent='Select a surface.';polygonPicker.classList.remove('visible');deleteShapeButton.classList.remove('visible');return}
+ if(!base){status.textContent='Select a surface.';polygonPicker.classList.remove('visible');deleteShapeButton.classList.remove('visible');chooseColorPrompt.classList.remove('visible');promptColorForShape=false;return}
  if(base.userData.surface==='flap-back bridge'){
    status.textContent='Accessory · color only';
    polygonPicker.classList.remove('visible');
    deleteShapeButton.classList.remove('visible');
+   chooseColorPrompt.classList.remove('visible');promptColorForShape=false;
    document.querySelectorAll('.orientation-option').forEach(x=>x.classList.remove('active'));
    return;
  }
@@ -378,6 +395,7 @@ function updatePolygonStatus(){
    status.textContent='Hinge · color only';
    polygonPicker.classList.remove('visible');
    deleteShapeButton.classList.remove('visible');
+   chooseColorPrompt.classList.remove('visible');promptColorForShape=false;
    document.querySelectorAll('.orientation-option').forEach(x=>x.classList.remove('active'));
    return;
  }
@@ -391,6 +409,10 @@ function updatePolygonStatus(){
    x.disabled=records.length>0;
    x.classList.toggle('active',x.dataset.orientation===polygonOrientation);
  });
+ chooseColorPrompt.classList.toggle('visible',promptColorForShape&&!!selectedTarget?.userData?.shapeRecord);
+ if(surfaceTool.classList.contains('open')&&surfaceToolAnchor){
+   setToolPosition(surfaceToolAnchor.clientX,surfaceToolAnchor.clientY);
+ }
 }
 const shapeTemplates={
  slight:.055,
@@ -749,6 +771,7 @@ function addPolygonToSurface(surface,shapeName){
   rebuildSurface(surface);
   selectedTarget=record.mesh;
   selectedSurface=surface;
+  promptColorForShape=true;
   polygonMenu.classList.remove('open');
   updatePolygonStatus();
 }
@@ -887,7 +910,8 @@ canvas.addEventListener('pointerdown',e=>{
    targetSpeed=0; targetPitch=0;
    controls.enabled=false;
    draggingHandle={record,surface:record.surface,side:h.userData.handleSide||'right'};
-   selectedSurface=record.surface;selectedTarget=record.mesh;
+   selectedSurface=record.surface;selectedTarget=record.mesh;promptColorForShape=true;
+   updatePolygonStatus();
    canvas.setPointerCapture(e.pointerId);
    targetSpeed=0;targetPitch=0;
    return;
@@ -947,6 +971,8 @@ document.querySelectorAll('.swatch').forEach(b=>b.addEventListener('click',()=>{
    else{record.texture=null;record.color=new THREE.Color(b.dataset.color)}
    rebuildSurface(record.surface);
    selectedTarget=record.mesh;
+   promptColorForShape=false;
+   updatePolygonStatus();
  }else{
    const surface=baseSurface(selectedTarget);
    if(!surface)return;
@@ -958,6 +984,7 @@ document.querySelectorAll('.swatch').forEach(b=>b.addEventListener('click',()=>{
    applyDesign(surface,b);
    selectedSurface=surface;
    selectedTarget=surface;
+   promptColorForShape=false;
  }
 }));
 function updateShapeChoiceDirection(orientation){
@@ -971,6 +998,7 @@ document.querySelectorAll('.orientation-option').forEach(b=>b.addEventListener('
  if(orientation!=='left'&&orientation!=='right')return;
  surfaceOrientations.set(selectedSurface,orientation);
  polygonOrientation=orientation;
+ promptColorForShape=false;
  updateShapeChoiceDirection(orientation);
  b.classList.add('active');
  selectedTarget=selectedSurface;
@@ -990,7 +1018,7 @@ document.getElementById('resetPolygons').addEventListener('click',e=>{
  selectedSurface.userData.manualDesign=null;
  surfaceDesignAppearance(selectedSurface);
  surfaceOrientations.delete(selectedSurface);
- polygonOrientation=null;selectedTarget=null;
+ polygonOrientation=null;selectedTarget=null;promptColorForShape=false;
  document.querySelectorAll('.orientation-option').forEach(x=>{x.disabled=false;x.classList.remove('active')});
  updatePolygonStatus();
 });
@@ -1050,6 +1078,7 @@ deleteShapeButton.addEventListener('click',e=>{
  rebuildSurface(surface);
  selectedSurface=surface;
  selectedTarget=null;
+ promptColorForShape=false;
  updatePolygonStatus();
 });
 document.addEventListener('click',e=>{
